@@ -1,0 +1,49 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # Позволяет загрузить проект с телефона одним zip-файлом
+      - name: Unpack zip
+        run: |
+          if [ ! -f settings.gradle.kts ]; then
+            unzip -o "$(ls *.zip | head -n 1)" -x '.github/*'
+          fi
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+
+      - name: Build
+        run: |
+          gradle :app:assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk GlassLauncher.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GlassLauncher
+          path: GlassLauncher.apk
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" GlassLauncher.apk \
+            --title "Glass Launcher ${{ github.run_number }}" \
+            --notes "Скачайте GlassLauncher.apk и установите на телефон." \
+            --target "${{ github.sha }}"
